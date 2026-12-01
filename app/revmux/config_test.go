@@ -154,6 +154,7 @@ func TestParseArgs_knobOriginsNameTheWinningLayer(t *testing.T) {
 		"auto-exit":       originDefault,
 		"verify-group-by": originDefault,
 		"codex-sandbox":   originDefault,
+		"agy-bin":         originDefault,
 	}
 	assert.Equal(t, want, o.knobOrigins)
 	assert.Len(t, o.knobOrigins, len(knobNames()), "every knob reports an origin")
@@ -309,7 +310,7 @@ func TestKnobNames_iniNameMatchesLongName(t *testing.T) {
 		assert.NotEmpty(t, f.Tag.Get("default"), "field %s: a knob with no default resolves to a zero value", f.Name)
 	}
 	assert.Equal(t, []string{"idle-timeout", "hard-timeout", "stagger-delay", "max-parallel", "max-rounds",
-		"verify-groups", "verify-group-by", "tasks-dir", "auto-exit", "profile", "codex-sandbox"}, knobNames())
+		"verify-groups", "verify-group-by", "tasks-dir", "auto-exit", "profile", "codex-sandbox", "agy-bin"}, knobNames())
 }
 
 func TestResolveContext_shapes(t *testing.T) {
@@ -570,12 +571,23 @@ func TestOptions_checkNames(t *testing.T) {
 
 func TestOptions_executorOpts(t *testing.T) {
 	clk := &mocks.ClockMock{}
-	o := options{IdleTimeout: time.Minute, HardTimeout: time.Hour, PreserveAPIKey: true, WorkDir: "/ignored", CodexSandbox: "danger-full-access"}
+	o := options{IdleTimeout: time.Minute, HardTimeout: time.Hour, PreserveAPIKey: true, WorkDir: "/ignored",
+		CodexSandbox: "danger-full-access", AgyBin: "/custom/bin/agy"}
 
 	got := o.executorOpts(reviewContext{WorkDir: "/resolved"}, clk)
 	assert.Equal(t, executor.Opts{IdleTimeout: time.Minute, HardTimeout: time.Hour, CodexSandbox: "danger-full-access",
-		WorkDir: "/resolved", PreserveAPIKey: true, Clock: clk}, got,
+		AgyBin: "/custom/bin/agy", WorkDir: "/resolved", PreserveAPIKey: true, Clock: clk}, got,
 		"the subprocess runs where {{WORKDIR}} points, never where the raw flag does")
+}
+
+func TestExpandHome(t *testing.T) {
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+
+	assert.Equal(t, filepath.Join(home, ".local", "bin", "agy"), expandHome("~/.local/bin/agy"))
+	assert.Equal(t, "agy", expandHome("agy"))
+	assert.Equal(t, "/usr/local/bin/agy", expandHome("/usr/local/bin/agy"))
+	assert.Equal(t, "~other/bin/agy", expandHome("~other/bin/agy"))
 }
 
 func TestOptions_agyOpts(t *testing.T) {

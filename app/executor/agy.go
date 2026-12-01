@@ -21,9 +21,14 @@ type Agy struct {
 	proc
 }
 
-// NewAgy builds an agy executor. A nil Opts.Clock is filled with the production clock.
+// NewAgy builds an agy executor. A nil Opts.Clock is filled with the production clock, and an empty
+// Opts.AgyBin falls back to "agy" on PATH.
 func NewAgy(runner CommandRunner, opts Opts) *Agy {
-	return &Agy{proc: newProc("agy", runner, opts)}
+	bin := opts.AgyBin
+	if bin == "" {
+		bin = "agy"
+	}
+	return &Agy{proc: newProc(bin, runner, opts)}
 }
 
 // Run executes one request and reports what happened. A non-zero exit or an idle timeout comes back on

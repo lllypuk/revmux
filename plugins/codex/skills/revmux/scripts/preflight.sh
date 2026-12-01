@@ -156,6 +156,7 @@ if command -v jq >/dev/null 2>&1; then
     # the stages is the roster, or — under --lenses, which replaces it — the profile's base runner
     executors=$(printf '%s' "$cfg" | jq -r --arg p "$profile" \
         --argjson ns "$no_synthesis" --argjson nv "$no_verify" "$(executorQuery)")
+    agy_bin=$(printf '%s' "$cfg" | jq -r '(.knobs[] | select(.name == "agy-bin") | .value) // empty')
 else
     # jq is how the resolved profile is read, and there is no honest answer without it: checking both
     # binaries instead refuses a single-binary profile on a host that can run it, which is a false
@@ -166,8 +167,21 @@ else
 fi
 
 for exe in $executors; do
-    if command -v "$exe" >/dev/null 2>&1; then
-        echo "$exe: $(command -v "$exe")"
+    bin=$exe
+    if [ "$exe" = "agy" ] && [ -n "$agy_bin" ]; then
+        case "$agy_bin" in
+            "~/"*)
+                if [ -n "${HOME:-}" ]; then
+                    bin="${HOME}${agy_bin#\~}"
+                else
+                    bin="$agy_bin"
+                fi
+                ;;
+            *) bin="$agy_bin" ;;
+        esac
+    fi
+    if command -v "$bin" >/dev/null 2>&1; then
+        echo "$exe: $(command -v "$bin")"
     else
         fail "$exe: MISSING - required by this invocation"
     fi

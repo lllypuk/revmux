@@ -42,3 +42,6 @@
 # a container that is itself the isolation boundary sets danger-full-access, because codex's own
 # bubblewrap sandbox needs user namespaces and every command fails before it runs without them
 # codex-sandbox = read-only
+
+# executable name or path used for agy agents (e.g. a wrapper script exporting proxy settings)
+# agy-bin = agy

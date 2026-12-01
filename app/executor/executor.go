@@ -68,7 +68,9 @@ type Opts struct {
 	IdleTimeout time.Duration
 	HardTimeout time.Duration
 	// CodexSandbox selects the codex --sandbox policy; empty means read-only.
-	CodexSandbox   string
+	CodexSandbox string
+	// AgyBin overrides the executable name or path for agy; empty means "agy".
+	AgyBin         string
 	WorkDir        string
 	PreserveAPIKey bool
 	Clock          Clock

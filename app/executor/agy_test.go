@@ -105,6 +105,18 @@ func TestAgy_args(t *testing.T) {
 	assert.NotContains(t, call.Args, "review this", "the prompt goes in on stdin, never on argv")
 }
 
+func TestAgy_customBin(t *testing.T) {
+	path := writeFixture(t, agyCapture(t))
+	runner := fakeRunner("emit", path)
+	a := executor.NewAgy(runner, executor.Opts{AgyBin: "/custom/bin/agy-proxy"})
+
+	_, err := a.Run(context.Background(), executor.Request{Prompt: "review this"}, discardSink())
+	require.NoError(t, err)
+
+	require.Len(t, runner.CommandCalls(), 1)
+	assert.Equal(t, "/custom/bin/agy-proxy", runner.CommandCalls()[0].Name)
+}
+
 func TestAgy_args_optionalFlagsOmitted(t *testing.T) {
 	path := writeFixture(t, agyCapture(t))
 	runner := fakeRunner("emit", path)

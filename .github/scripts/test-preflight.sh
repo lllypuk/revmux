@@ -38,7 +38,11 @@ if [ -n "$dir" ]; then
     jq -n "{knobs: [{name: \"profile\", value: \"local\"}], profiles: [$claude, $local]}"
     exit 0
 fi
-jq -n "{knobs: [{name: \"profile\", value: \"base\"}], profiles: [$claude, $staged]}"
+agy_knob=""
+if [ -n "${FAKE_AGY_BIN:-}" ]; then
+    agy_knob=", {name: \"agy-bin\", value: \"$FAKE_AGY_BIN\"}"
+fi
+jq -n "{knobs: [{name: \"profile\", value: \"base\"}$agy_knob], profiles: [$claude, $staged]}"
 FAKE
 printf '#!/bin/sh\nexit 0\n' > "$work/models/claude"
 printf '#!/bin/sh\nexit 0\n' > "$work/models/codex"
@@ -130,6 +134,14 @@ done
 run "$work/claude-only" staged --no-synthesis --no-verify
 [ "$code" -eq 0 ] || fail "both stages off: exit $code, out: $out, stderr: $err"
 expect_line "both stages off" "$out" "ok: true"
+
+mkdir -p "$work/wrappers"
+printf '#!/bin/sh\nexit 0\n' > "$work/wrappers/agy-proxy"
+chmod +x "$work/wrappers/agy-proxy"
+FAKE_AGY_BIN="$work/wrappers/agy-proxy" run "$work/claude-only" staged --no-synthesis
+[ "$code" -eq 0 ] || fail "custom agy-bin wrapper: exit $code, out: $out, stderr: $err"
+expect_line "custom agy-bin wrapper" "$out" "agy: $work/wrappers/agy-proxy"
+expect_line "custom agy-bin wrapper" "$out" "ok: true"
 
 usage_cases=(
     "option without a value|--config-dir"
