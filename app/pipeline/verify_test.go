@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"os"
+	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -237,6 +240,71 @@ func TestVerifyGroup_label(t *testing.T) {
 			assert.False(t, strings.HasPrefix(got, "."), "a leading dot is rejected wherever a name becomes a path")
 		})
 	}
+}
+
+func TestVerifyGroup_label_lengthCap(t *testing.T) {
+	t.Run("exact boundary stays untruncated", func(t *testing.T) {
+		exact := strings.Repeat("a", maxLabelLen)
+		assert.Equal(t, exact, verifyGroup{dirs: []string{exact}}.label())
+	})
+
+	t.Run("deeply nested merged paths stay under NAME_MAX and write cleanly to disk", func(t *testing.T) {
+		dirs := []string{
+			"modules/itam/src/main/java/ru/skyv/itam/core/service/record/operation/identification/impl/handlers",
+			"modules/itam/src/main/java/ru/skyv/itam/core/service/record/operation/identification/impl/validators",
+			"modules/itam/src/main/java/ru/skyv/itam/core/service/record/operation/identification/impl/repositories",
+			"modules/itam/src/main/java/ru/skyv/itam/core/service/record/operation/identification/api/dto",
+		}
+		v := &verifier{}
+		groups := []verifyGroup{{dirs: dirs}}
+		v.name(groups)
+
+		got := groups[0].name
+		assert.LessOrEqual(t, len(got), maxLabelLen)
+		assert.Equal(t, got, verifyGroup{dirs: dirs}.label(), "truncation is deterministic")
+		assert.NotContains(t, got, "/")
+		assert.False(t, strings.HasPrefix(got, "."))
+
+		promptPath := v.promptName(groups[0])
+		base := path.Base(promptPath)
+		assert.LessOrEqual(t, len(base), 255, "filename must fit POSIX NAME_MAX")
+		require.NoError(t, os.WriteFile(filepath.Join(t.TempDir(), base), []byte("prompt"), 0o600))
+	})
+
+	t.Run("distinct groups sharing a long common prefix get distinct labels", func(t *testing.T) {
+		common := strings.Repeat("segment/", 20) // 160 bytes before the differing leaf
+		a := verifyGroup{dirs: []string{common + "alpha"}}.label()
+		b := verifyGroup{dirs: []string{common + "beta"}}.label()
+
+		assert.LessOrEqual(t, len(a), maxLabelLen)
+		assert.LessOrEqual(t, len(b), maxLabelLen)
+		assert.NotEqual(t, a, b, "hash suffix must disambiguate groups whose tails were truncated")
+	})
+
+	t.Run("merged groups differing only past labelDirs get distinct hashes when truncated", func(t *testing.T) {
+		shared := []string{
+			strings.Repeat("x", 50),
+			strings.Repeat("y", 50),
+			strings.Repeat("z", 50),
+		}
+		a := verifyGroup{dirs: append(slices.Clone(shared), "extra-one")}.label()
+		b := verifyGroup{dirs: append(slices.Clone(shared), "extra-two")}.label()
+
+		assert.LessOrEqual(t, len(a), maxLabelLen)
+		assert.LessOrEqual(t, len(b), maxLabelLen)
+		assert.NotEqual(t, a, b)
+	})
+
+	t.Run("separator at the cut boundary is trimmed before the hash suffix", func(t *testing.T) {
+		keep := maxLabelLen - 1 - 2*labelHashBytes
+		// put a "+" right at index keep-1 (by making the first dir keep-1 bytes long)
+		dirs := []string{strings.Repeat("a", keep-1), strings.Repeat("b", 40)}
+		got := verifyGroup{dirs: dirs}.label()
+
+		assert.LessOrEqual(t, len(got), maxLabelLen)
+		assert.NotContains(t, got, "+-", "trailing separator before the hash should be trimmed")
+		assert.NotContains(t, got, "--")
+	})
 }
 
 func TestVerifier_run_groupIsolation(t *testing.T) {

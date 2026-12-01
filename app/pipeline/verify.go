@@ -2,6 +2,8 @@ package pipeline
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -27,6 +29,15 @@ const thinGroup = 2
 // labelDirs caps how many keys a merged group spells out before the rest are counted, since the label
 // becomes a filename under prompts/stages/.
 const labelDirs = 3
+
+// maxLabelLen bounds a group label so prompts/stages/verify-<name>.md stays well under POSIX
+// NAME_MAX (255 bytes, and eCryptfs's 143) after the prefix, extension and any collision counter
+// from freeName.
+const maxLabelLen = 120
+
+// labelHashBytes is how many bytes of SHA-256 (two hex chars each) suffix a truncated label so
+// groups sharing a long directory prefix stay distinct.
+const labelHashBytes = 4
 
 // labelUnsafe is everything a group label may not carry. Separators collapse to a dash rather than
 // being dropped, so app/executor and appexecutor cannot label the same.
@@ -467,7 +478,9 @@ func (g verifyGroup) merge(o verifyGroup) verifyGroup {
 }
 
 // label is the group's filename-safe slug: promptName builds prompts/stages/verify-<label>.md from
-// it, so a separator here would silently create a nested directory instead of a file.
+// it, so a separator here would silently create a nested directory instead of a file, and a label
+// over maxLabelLen is truncated with a short hash of the full directory list so deeply nested paths
+// never hit NAME_MAX.
 func (g verifyGroup) label() string {
 	if len(g.dirs) == 0 {
 		return "root"
@@ -482,7 +495,17 @@ func (g verifyGroup) label() string {
 	for _, d := range named {
 		parts = append(parts, g.slug(d))
 	}
-	return strings.Join(parts, "+") + suffix
+	raw := strings.Join(parts, "+") + suffix
+	if len(raw) <= maxLabelLen {
+		return raw
+	}
+	sum := sha256.Sum256([]byte(strings.Join(g.dirs, "\x00")))
+	hash := hex.EncodeToString(sum[:labelHashBytes])
+	prefix := strings.TrimRight(raw[:maxLabelLen-1-len(hash)], "-.+")
+	if prefix == "" {
+		return hash
+	}
+	return prefix + "-" + hash
 }
 
 func (g verifyGroup) slug(key string) string {

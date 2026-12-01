@@ -73,7 +73,7 @@ func (p *Pi) Run(ctx context.Context, req Request, sink EventSink) (Result, erro
 	if err != nil {
 		return res, err
 	}
-	if out, exErr := firstJSONObject(acc.text.String()); exErr == nil {
+	if out, ok := acc.answer(); ok {
 		res.StructuredOutput = out
 	}
 	return p.classify(res, acc.diag, sink)
@@ -118,15 +118,15 @@ type piEvent struct {
 	Args     map[string]any `json:"args"`
 }
 
-// piAccumulator is one run's per-stream state: the assistant text the answer is extracted from,
+// piAccumulator is one run's per-stream state: the assistant messages the answer is extracted from,
 // the token and model totals, and the last stderr diagnostic for classify. proc is shared across
 // concurrent roster entries, so none of this may live on the executor.
 type piAccumulator struct {
-	mu     sync.Mutex
-	text   strings.Builder
-	tokens int
-	model  string
-	diag   string
+	mu       sync.Mutex
+	messages []string
+	tokens   int
+	model    string
+	diag     string
 	// line buffers token deltas until a newline, so activity is one event per line of prose
 	// rather than one per token.
 	line strings.Builder
@@ -148,7 +148,7 @@ func (a *piAccumulator) stderrLine(l string) {
 
 // flush emits the buffered activity line. Called with a.mu held.
 func (a *piAccumulator) flush(sink EventSink) {
-	s := strings.TrimRight(a.line.String(), "\n")
+	s := flattenLines(a.line.String())
 	a.line.Reset()
 	if s == "" {
 		return
@@ -156,6 +156,17 @@ func (a *piAccumulator) flush(sink EventSink) {
 	if sink != nil {
 		sink.Emit(Event{Kind: EventActivity, Text: clampRunes(s)})
 	}
+}
+
+// answer extracts the structured JSON object from assistant messages, checking the final turn first
+// so an earlier turn mentioning a JSON snippet cannot shadow the real answer.
+func (a *piAccumulator) answer() (json.RawMessage, bool) {
+	for i := len(a.messages) - 1; i >= 0; i-- {
+		if out, err := firstJSONObject(a.messages[i]); err == nil {
+			return out, true
+		}
+	}
+	return nil, false
 }
 
 // parseStream consumes pi's JSONL and returns what it learned. A line that fails to decode is
@@ -179,9 +190,8 @@ func (p *Pi) parseStream(ctx context.Context, r io.Reader, acc *piAccumulator, s
 			if delta == "" {
 				return
 			}
-			a := acc.line
-			a.WriteString(delta)
-			if strings.ContainsRune(delta, '\n') || a.Len() > 240 {
+			acc.line.WriteString(delta)
+			if strings.ContainsRune(delta, '\n') || acc.line.Len() > 240 {
 				acc.flush(sink)
 			}
 		case "tool_execution_start":
@@ -199,10 +209,14 @@ func (p *Pi) parseStream(ctx context.Context, r io.Reader, acc *piAccumulator, s
 			if ev.Message == nil || ev.Message.Role != "assistant" {
 				return
 			}
+			var msg strings.Builder
 			for _, block := range ev.Message.Content {
 				if block.Type == "text" {
-					acc.text.WriteString(block.Text)
+					msg.WriteString(block.Text)
 				}
+			}
+			if msg.Len() > 0 {
+				acc.messages = append(acc.messages, msg.String())
 			}
 			if ev.Message.Usage != nil {
 				acc.tokens += ev.Message.Usage.Input + ev.Message.Usage.Output
