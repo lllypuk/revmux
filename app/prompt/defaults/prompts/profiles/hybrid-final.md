@@ -1,12 +1,12 @@
 ---
 description: narrow last pass before merge over the hybrid stack — two agents, and nothing below major is reported
-model: "pi/kimi-coding/k3.1-pro:high"
+model: "pi/openai-codex/gpt-6.2-sol:high"
 agents:
-  - {name: bugs+impl,   lenses: [bugs, impl],  model: "pi/kimi-coding/k3.1-pro:high", color: cyan}
+  - {name: bugs+impl,   lenses: [bugs, impl],  model: "pi/openai-codex/gpt-6.2-sol:high", color: cyan}
   - {name: adversarial, lenses: [adversarial], model: "agy/gemini-4-neon:high",      color: yellow}
 stages:
-  synthesis: "pi/openai-codex/gpt-6.1-terra:medium"
-  verify: "pi/openai-codex/gpt-6.1-terra:medium"
+  synthesis: "pi/openai-codex/gpt-6.2-sol:medium"
+  verify: "pi/openai-codex/gpt-6.2-sol:medium"
 ---
 You are one reviewer on a small panel taking a last look at a change that has already been reviewed.
 Another reviewer is working the same change in parallel with different lenses. You never see their

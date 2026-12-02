@@ -267,7 +267,7 @@ func TestDefaults_HybridFinalRoster(t *testing.T) {
 	require.Len(t, specs, 2)
 
 	assert.Equal(t, AgentSpec{Name: "bugs+impl", Lenses: []string{"bugs", "impl"}, Executor: "pi",
-		Model: "kimi-coding/k3.1-pro", Effort: "high", Color: "6", ColorName: "cyan"}, specs[0])
+		Model: "openai-codex/gpt-6.2-sol", Effort: "high", Color: "6", ColorName: "cyan"}, specs[0])
 	assert.Equal(t, AgentSpec{Name: "adversarial", Lenses: []string{"adversarial"}, Executor: "agy",
 		Model: "gemini-4-neon", Effort: "high", Color: "3", ColorName: "yellow"}, specs[1])
 
@@ -275,7 +275,7 @@ func TestDefaults_HybridFinalRoster(t *testing.T) {
 		st, stErr := p.Stage(set, stage)
 		require.NoError(t, stErr, stage)
 		assert.Equal(t, "pi", st.Executor, stage)
-		assert.Equal(t, "openai-codex/gpt-6.1-terra", st.Model, stage)
+		assert.Equal(t, "openai-codex/gpt-6.2-sol", st.Model, stage)
 		assert.Equal(t, "medium", st.Effort, stage)
 	}
 }

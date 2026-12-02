@@ -274,7 +274,7 @@ codex and agy mix inside one review.
 | `comprehensive-plus` | `comprehensive` plus a second adversarial peer on agy |
 | `focused` | one `bugs` agent plus the codex peer, for a small or time-boxed change |
 | `final` | `bugs+impl` plus the codex peer, nothing below major reported |
-| `hybrid-final` | narrow pre-merge pass over the hybrid stack: `bugs+impl` on `pi/kimi-coding/k3.1-pro:high` plus `adversarial` on `agy/gemini-4-neon:high`, stages on `pi/openai-codex/gpt-6.1-terra:medium`, nothing below major reported |
+| `hybrid-final` | narrow pre-merge pass over the hybrid stack: `bugs+impl` on `pi/openai-codex/gpt-6.2-sol:high` plus `adversarial` on `agy/gemini-4-neon:high`, stages on `pi/openai-codex/gpt-6.2-sol:medium`, nothing below major reported |
 | `pi` | three pi agents across different models plus an adversarial codex peer |
 | `claude-only` | the same four lens splits on claude, for a machine with no codex |
 | `codex-only` | the same splits on codex, and synthesis and verify with them |
