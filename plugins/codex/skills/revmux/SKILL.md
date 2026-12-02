@@ -104,7 +104,9 @@ the `paths.tasks_dir` that `revmux config` reports under those flags.
 
 **7. When `agterm` is available, run every review in its own companion session in the same workspace, and close it when done.**
 Check `AGTERM_ENABLED=1`, non-empty `AGTERM_SESSION_ID`, and `command -v agtermctl >/dev/null`. When available,
-launch `revmux` in a dedicated companion session via `agtermctl session new --parent "$AGTERM_SESSION_ID"`
+launch `revmux` in a dedicated companion session via `agtermctl session new --parent "$AGTERM_SESSION_ID"`,
+**with its TUI on the companion's pane** (the session exists so the review is on screen; never `--no-tui`
+there, which is how a companion opens and then stays blank for the whole review)
 (a companion automatically stays in the parent's workspace; never pass `--workspace` alongside `--parent`),
 wait for completion, read the exit code and JSON report, and **close the companion session** with
 `agtermctl session close --target <companion-sid>` so finished review sessions do not accumulate.
@@ -370,7 +372,7 @@ scale numbers are what Step 4's one-line announcement is built from.
 | `comprehensive-plus` | `comprehensive` plus a second adversarial peer on agy | a third vendor's adversarial read; needs agy |
 | `focused` | one `bugs` agent plus codex peer | small or time-boxed |
 | `final` | `bugs+impl` plus codex peer, nothing below major | pre-merge |
-| `hybrid-final` | `bugs+impl` on `pi/kimi-coding/k3.1-pro:high` plus `adversarial` on `agy/gemini-4-neon:high`, stages on `pi/openai-codex/gpt-6.1-terra:medium`, nothing below major | pre-merge / confirming round on the `hybrid` stack; needs `pi` and `agy` |
+| `hybrid-final` | `bugs+impl` on `pi/openai-codex/gpt-6.2-sol:high` plus `adversarial` on `agy/gemini-4-neon:high`, stages on `pi/openai-codex/gpt-6.2-sol:medium`, nothing below major | pre-merge / confirming round on the `hybrid` stack; needs `pi` and `agy` |
 | `pi` | three pi agents across different models plus codex peer | pi + codex panel |
 | `claude-only` | the same four lens splits, all on claude | no codex available |
 | `codex-only` | the same four lens splits on codex, and synthesis and verify with them | no claude available |
@@ -418,17 +420,20 @@ All forms return the same report on stdout and the same exit code.
 
 **agterm companion session — mandatory when `AGTERM_ENABLED=1`, `AGTERM_SESSION_ID` is set, and `agtermctl` is on `PATH`:**
 
-Run each review in a dedicated companion session in the same workspace (never pass `--workspace` with
-`--parent`; the companion inherits the parent's workspace automatically):
+Run each review in a dedicated companion session in the same workspace, with revmux's TUI on its pane
+(never pass `--workspace` with `--parent`; the companion inherits the parent's workspace automatically):
 
-1. Write an executable wrapper `/tmp/revmux-run-<id>-<run>.sh` with literal paths/flags (and pass
-   `--socket "$AGTERM_SOCKET"` whenever `AGTERM_SOCKET` is set):
+1. Write an executable wrapper `/tmp/revmux-run-<id>-<run>.sh` with literal paths/flags — every
+   placeholder replaced, since one left in place is a redirection or a wrong path to bash, not an error it
+   reports (and pass `--socket "$AGTERM_SOCKET"` whenever `AGTERM_SOCKET` is set):
    ```bash
    #!/usr/bin/env bash
    set -u
-   revmux --task <id> --run <name> --no-tui [extra flags] \
+   revmux --task <id> --run <run> [extra flags] --auto-exit=30s \
      > /tmp/revmux-<id>-<run>.json 2> /tmp/revmux-<id>-<run>.log
    rc=$?
+   # revmux writes a report before it returns 0 or 1; without one the wrapper itself failed
+   [ -s /tmp/revmux-<id>-<run>.json ] || rc=2
    printf '%s\n' "$rc" > /tmp/revmux-<id>-<run>.rc
    status="completed"
    if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
@@ -437,6 +442,23 @@ Run each review in a dedicated companion session in the same workspace (never pa
    agtermctl session status "$status" --target "$AGTERM_SESSION_ID" ${AGTERM_SOCKET:+--socket "$AGTERM_SOCKET"} || true
    exit "$rc"
    ```
+
+   **Write it from this template on every round** — never by copying the previous round's wrapper or
+   from memory of one. The template changes, and a long session that reuses its own last wrapper keeps
+   whatever that wrapper got wrong: re-read this step before each launch.
+
+   **No `--no-tui` inside the companion.** revmux draws its TUI on the pane's terminal while stdout stays
+   the report and stderr the log, so the review is on screen and the report and log files come out exactly
+   as headless. With `--no-tui` the companion opens and stays blank for the whole review.
+
+   **`--auto-exit` is what lets the run end.** revmux writes the report only after its TUI closes, and a
+   finished TUI waits for the reader forever (`--auto-exit=0s`), so without it the wrapper never sets the
+   status and `session wait` never returns. `--auto-exit=30s` closes it 30 seconds after the report
+   arrives. **Any key pressed in the companion cancels the countdown** and leaves the TUI waiting for `q`:
+   when `session wait` does not return and the companion still shows the report, press `q` there.
+
+   With the TUI on, stderr stays empty unless revmux itself fails: a `2` still names its cause there.
+   Live progress is the companion's pane, so there is no log to `tail -f`.
 2. Make it executable (`chmod +x`) and create the companion session in the same workspace, capturing `<companion-sid>`:
    ```bash
    agtermctl session new --parent "$AGTERM_SESSION_ID" --cwd "$PWD" \
@@ -472,10 +494,12 @@ A review the rules check isolated runs from its base checkout with `--workdir <t
 **Before yielding, tell the user three things** — otherwise they sit for 10+ minutes with no signal:
 
 1. what is running (task, profile, roster size) and the rough duration
-2. the stderr log path, and that `tail -f <path>` shows live per-agent progress
+2. where to watch it: in agterm, the companion session — its TUI is the live per-agent progress; without
+   agterm, `tail -f <stderr log>`
 3. that they can ask for status any time
 
-On a status request, read the tail of the stderr log and `events.jsonl` in the round directory. Report
+On a status request, read the companion's screen (`agtermctl session text --target <companion-sid>`; the
+tail of the stderr log for a headless run) and `events.jsonl` in the round directory. Report
 the stage, which agents are active, and elapsed. Never guess.
 
 **Then arm the progress feed, before yielding — headless only.** Start a second yielded command session
@@ -501,7 +525,8 @@ milestone already relayed — a feed that speaks when nothing happened is the on
 The monitor is woken by the file, so silence costs nothing and needs no announcing.
 
 **The feed belongs to this form alone.** It exists because a headless run says nothing for ten minutes
-and the user has no other signal. An overlay run is that signal, on screen, live.
+and the user has no other signal. An overlay run is that signal, on screen, live, and so is a companion
+run, in its own session.
 
 **Overlay — when the user wants to watch:**
 
@@ -525,7 +550,9 @@ live. Either shape is tinted blue. Do not pass `--no-tui`; the script rejects it
   `REVMUX_POPUP_WIDTH`/`HEIGHT` (90%), `REVMUX_AUTO_EXIT`
   (30s; `0` waits for the reader to quit), `REVMUX_TMUX_WINDOW=1` for a disconnect-resilient tmux window
 
-**Choose headless** unless the user asked to watch or is clearly at the terminal.
+In agterm the companion already has the TUI on screen, so opening that session is how the user
+watches; the overlay is for having it over this pane instead. Without agterm, choose headless unless the
+user asked to watch or is clearly at the terminal.
 
 **If the launcher dies after a run completed, the report is not lost** — it is in the round directory
 as `findings.json` and `report.md`. Read from there rather than re-running. A killed run wrote no
@@ -548,7 +575,8 @@ Read `references/output.md` for the full shape.
    is a failure writing the report to stdout, the round is complete and its `findings.json` is on disk;
    read it. Otherwise fix the cause and re-run: the same `--run` while that round holds nothing but its
    `input/`, a new round with the `input/` copied across once revmux refuses the name. `0` and `1` both
-   completed.
+   completed. In agterm, a `2` with an empty log means the wrapper failed before revmux ran: its error
+   is on the companion's screen, `agtermctl session text --target <companion-sid>`.
 2. **`sources`.** Non-empty `degraded` means partial; lead with that.
 3. **`findings`.** Group by severity.
 4. **`open_questions`**, **`pre_existing`**, **`immaterial`** and **`rejected`** — report each separately,
@@ -652,7 +680,8 @@ Then run the tests and the linter. A fix that breaks the build is not committed.
    output than the first round did — and the brief's step 2 is skipped outright, since the id is not in
    question on a round of a task that already has rounds. On the session's own tree, run the rules
    check again after resolving the new scope and before the subagent, keeping the task's first `M`
-   and tasks root. Then run it, as Step 4 does when the check isolated it:
+   and tasks root. Then run it, as Step 4 does when the check isolated it — in agterm as a new Step 4
+   companion, this line being its wrapper's review command with `--auto-exit=30s` in place of `--no-tui`:
 
 ```bash
 revmux --task <id> --run 02-after-fix --profile <picked> --no-tui \
@@ -863,8 +892,9 @@ User: "revmux this branch"
 → "Preparing the round for the branch against master…"
 → one subagent: reads the diff once, matches no existing task, derives `tui-rework`, opens
   01-initial, writes task.md/scope/goal → returns round_dir, wrote[3]
-→ revmux --task tui-rework --run 01-initial --no-tui > /tmp/…json  (background)
-→ tell user: ~9 min, tail -f /tmp/…log for live progress
+→ revmux --task tui-rework --run 01-initial --no-tui > /tmp/…json  (background; in agterm a companion
+  session instead, its TUI on the pane, --auto-exit=30s and no --no-tui)
+→ tell user: ~9 min, tail -f /tmp/…log for live progress (in agterm: the companion session)
 → yielded tail session on <round_dir>/events.jsonl, milestone kinds only; one folded line a minute
 → exit 1, sources 4/4, degraded []
 → 6 findings: 1 major, 5 minor; 2 corroborated across bugs+impl and adversarial

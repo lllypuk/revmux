@@ -109,7 +109,8 @@ revmux --task <id> --run <name> --profile triage --no-synthesis --verify-group-b
        > /tmp/revmux-<id>-<run>.json 2> /tmp/revmux-<id>-<run>.log
 ```
 
-Background it and take the progress feed from Step 4 of SKILL.md unchanged. Four agents, so it runs at
+Inside agterm it is the companion wrapper's review command, with `--auto-exit=30s` in place of `--no-tui`.
+Launch it as Step 4 of SKILL.md does and take the progress feed from there unchanged. Four agents, so it runs at
 the short end of the usual range.
 
 **Every flag on that line is required, and two of them are silent when dropped:**

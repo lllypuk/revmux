@@ -33,7 +33,8 @@ revmux --task pr-123 --run 01-initial --no-tui > /tmp/revmux-pr-123.json 2> /tmp
 - redirect stdout to a file — that is the report, and it is the only thing on stdout
 - redirect stderr to a second file — that is the progress renderer, useful for diagnosing a bad run
 - `--no-tui` explicitly, so the plain stderr renderer is what runs rather than depending on whether a
-  tty happened to be openable
+  tty happened to be openable. The two on-screen forms want the opposite — the TUI on their own
+  terminal, plus `--auto-exit` so it closes by itself — so a companion wrapper never carries `--no-tui`
 
 Timeouts are configurable if a run is genuinely stuck rather than slow: `--idle-timeout` (default
 `2m`) kills and retries an agent that has produced no output for that long, and `--hard-timeout`
@@ -167,6 +168,11 @@ revmux leaves the TUI open until the reader quits with `q` or `ctrl+c` (`--auto-
 user's behalf, that blocks the launcher indefinitely if nobody returns to it, so the launcher injects
 `--auto-exit=30s` unless a value was passed. `REVMUX_AUTO_EXIT=0` restores waiting for the reader.
 
+A review bound to an agterm companion session (SKILL.md Step 4) has the same shape: the TUI's terminal
+is the pane, and without `--auto-exit` the finished run never exits, so the report never reaches stdout
+and the wrapper never sets the status `session wait` is waiting for. Its wrapper passes `--auto-exit=30s`
+too. Any key pressed in the pane cancels the countdown, and the TUI then waits for `q`.
+
 ### Recovering a report when the launcher dies
 
 A run that **completed** archives itself before anything reaches stdout, so its `findings.json` and
@@ -227,7 +233,7 @@ will not read, and an unwritable `./.revmux/` under `revmux init`.
 | `comprehensive-plus` | `comprehensive` plus a second adversarial peer on agy `gemini-4-neon:high` — five agents | a change worth a third vendor's adversarial read; needs claude, codex and agy |
 | `focused` | one `bugs` agent plus the codex peer | small or time-boxed change, correctness is the concern |
 | `final` | `bugs+impl` plus the codex peer, nothing below major reported | last look before merging |
-| `hybrid-final` | `bugs+impl` on `pi/kimi-coding/k3.1-pro:high` plus `adversarial` on `agy/gemini-4-neon:high`, both stages on `pi/openai-codex/gpt-6.1-terra:medium`, nothing below major reported | pre-merge or confirming round on the `hybrid` stack; needs `pi` and `agy` |
+| `hybrid-final` | `bugs+impl` on `pi/openai-codex/gpt-6.2-sol:high` plus `adversarial` on `agy/gemini-4-neon:high`, both stages on `pi/openai-codex/gpt-6.2-sol:medium`, nothing below major reported | pre-merge or confirming round on the `hybrid` stack; needs `pi` and `agy` |
 | `pi` | three pi agents across different models plus an adversarial codex peer | pi + codex panel; needs `pi` and `codex` |
 | `claude-only` | `bugs+impl`, `arch+quality`, `docs+tests`, `adversarial` — all on claude | codex is unavailable or unwanted |
 | `codex-only` | the same four splits on codex, synthesis and verify included — no claude anywhere | claude is unavailable or unwanted |

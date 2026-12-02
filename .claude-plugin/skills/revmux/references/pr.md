@@ -87,6 +87,9 @@ revmux --task pr-<n> --run 01-initial --workdir "$workdir" --no-tui \
        > /tmp/revmux-pr-<n>-01-initial.json 2> /tmp/revmux-pr-<n>-01-initial.log
 ```
 
+Inside agterm that line is the companion wrapper's review command, with `--auto-exit=30s` in place of
+`--no-tui`; the companion opens in the session's checkout, which is the cd nowhere.
+
 Two things follow from that, and together they are the whole reason for the rule:
 
 - **the archive outlives the checkout.** `--tasks-dir` resolves against the process working directory,
